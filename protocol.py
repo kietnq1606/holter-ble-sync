@@ -8,10 +8,8 @@ import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
 
-# Command/reply opcodes.
-CMD_RENAME_DEVICE = 0x00
-CMD_ACK = 0xA0
-CMD_NACK = 0xA1
+# Fixed 5-byte control frame size: TYPE(1) + ARG(2 LE) + CRC16(2 LE).
+# All command opcodes (READ_STORAGE, RENAME_DEVICE, ACK, NACK) are loaded from .env via config.py.
 CMD_FRAME_SIZE = 5
 
 # Custom device naming limits (BLE legacy advertising fits <= 23-byte "Holter-<suffix>").
@@ -50,7 +48,7 @@ def encode_command(cmd_type: int, seq: int = 0) -> bytes:
     return body + struct.pack("<H", crc16_itu_t(body))
 
 
-def encode_rename_command(new_name: str, cmd_type: int = CMD_RENAME_DEVICE) -> bytes:
+def encode_rename_command(new_name: str, cmd_type: int) -> bytes:
     """Encode variable-length rename command: TYPE(1) + LEN(1) + NAME(LEN B) + CRC16(2 LE)."""
     try:
         name_bytes = new_name.encode("ascii")
@@ -133,7 +131,12 @@ class BinSessionWriter:
                 self.tmp_path.unlink()
 
 
-def run_self_test(cmd_read_storage: int, cmd_rename_device: int = CMD_RENAME_DEVICE) -> None:
+def run_self_test(
+    cmd_read_storage: int,
+    cmd_rename_device: int,
+    cmd_ack: int,
+    cmd_nack: int,
+) -> None:
     """Offline protocol, config, and atomic writer verification."""
     assert crc16_itu_t(b"123456789") == 0x29B1, "CRC16 mismatch"
 
@@ -141,7 +144,7 @@ def run_self_test(cmd_read_storage: int, cmd_rename_device: int = CMD_RENAME_DEV
     assert len(cmd) == CMD_FRAME_SIZE and cmd[0] == (cmd_read_storage & 0xFF) and cmd[1:3] == b"\x00\x00"
     assert struct.unpack_from("<H", cmd, 3)[0] == crc16_itu_t(cmd[:3])
 
-    # Verify variable-length rename command (0x00) encoding and 5-byte ACK/NACK decoding + CRC rejection.
+    # Verify variable-length rename command encoding and 5-byte ACK/NACK decoding + CRC rejection.
     sample_name = "Holter-Chest1"
     rename_cmd = encode_rename_command(sample_name, cmd_rename_device)
     assert len(rename_cmd) == 2 + len(sample_name) + 2
@@ -150,13 +153,13 @@ def run_self_test(cmd_read_storage: int, cmd_rename_device: int = CMD_RENAME_DEV
     assert rename_cmd[2:-2] == sample_name.encode("ascii")
     assert struct.unpack_from("<H", rename_cmd, len(rename_cmd) - 2)[0] == crc16_itu_t(rename_cmd[:-2])
 
-    ack_frame = encode_command(CMD_ACK, len(sample_name))
+    ack_frame = encode_command(cmd_ack, len(sample_name))
     ok_ack, type_ack, arg_ack = decode_command(ack_frame)
-    assert ok_ack and type_ack == CMD_ACK and arg_ack == len(sample_name)
+    assert ok_ack and type_ack == (cmd_ack & 0xFF) and arg_ack == len(sample_name)
 
-    nack_frame = encode_command(CMD_NACK, len(sample_name))
+    nack_frame = encode_command(cmd_nack, len(sample_name))
     ok_nack, type_nack, arg_nack = decode_command(nack_frame)
-    assert ok_nack and type_nack == CMD_NACK and arg_nack == len(sample_name)
+    assert ok_nack and type_nack == (cmd_nack & 0xFF) and arg_nack == len(sample_name)
 
     bad_ack = bytearray(ack_frame)
     bad_ack[4] ^= 0xFF

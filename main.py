@@ -21,7 +21,12 @@ def main() -> None:
 
     if args.self_test:
         assert cfg.service_uuid and cfg.tx_uuid and cfg.rx_uuid
-        run_self_test(cfg.cmd_read_storage, cfg.cmd_rename_device)
+        run_self_test(
+            cfg.cmd_read_storage,
+            cfg.cmd_rename_device,
+            cfg.cmd_ack,
+            cfg.cmd_nack,
+        )
         return
 
     # Delay PyQt5/bleak imports so --self-test runs without GUI dependencies.

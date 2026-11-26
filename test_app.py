@@ -35,9 +35,6 @@ from ble_worker import BleBridge, BleWorker
 from config import BleConfig, load_config
 from protocol import (
     BLE_PAYLOAD_MAX,
-    CMD_ACK,
-    CMD_NACK,
-    CMD_RENAME_DEVICE,
     DEVICE_NAME_SUFFIX_MAX,
     TYPE_DATA,
     TYPE_END,
@@ -76,13 +73,19 @@ def _make_ble_frame(ptype: int, seq: int, payload: bytes = b"") -> bytes:
 
 
 def _make_test_config() -> BleConfig:
-    return BleConfig(
-        service_uuid="6e400001-b5a3-f393-e0a9-e50e24dcca9e",
-        tx_uuid="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
-        rx_uuid="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
-        cmd_read_storage=0xAA,
-        cmd_rename_device=CMD_RENAME_DEVICE,
-    )
+    """Use local .env config if present, else synthetic placeholder values for mock tests."""
+    try:
+        return load_config()
+    except RuntimeError:
+        return BleConfig(
+            service_uuid="00000001-0000-1000-8000-00805f9b34fb",
+            tx_uuid="00000002-0000-1000-8000-00805f9b34fb",
+            rx_uuid="00000003-0000-1000-8000-00805f9b34fb",
+            cmd_read_storage=0x11,
+            cmd_rename_device=0x12,
+            cmd_ack=0x13,
+            cmd_nack=0x14,
+        )
 
 
 class TestLayer1ProtocolAndConfig(unittest.TestCase):
@@ -144,7 +147,7 @@ class TestLayer2MockBleWorker(unittest.TestCase):
         return client
 
     def test_rename_case_a_ack_disconnect_and_rescan(self) -> None:
-        """Case A: ACK 0xA0 with matching length -> emit rename_done, disconnect, and auto-scan."""
+        """Case A: ACK with matching length -> emit rename_done, disconnect, and auto-scan."""
         client = self._make_mock_client()
         self.worker.client = client
         target_name = "Holter-Chest1"
@@ -152,7 +155,7 @@ class TestLayer2MockBleWorker(unittest.TestCase):
 
         async def _on_write(uuid: str, data: bytes, response: bool = False) -> None:
             if uuid == self.cfg.rx_uuid and client._notify_cb is not None:
-                ack_frame = encode_command(CMD_ACK, expected_len)
+                ack_frame = encode_command(self.cfg.cmd_ack, expected_len)
                 client._notify_cb(0, bytearray(ack_frame))
 
         client.write_gatt_char = AsyncMock(side_effect=_on_write)
@@ -180,9 +183,9 @@ class TestLayer2MockBleWorker(unittest.TestCase):
                 )
             )
 
-        # Verify variable-length 0x00 rename command written to rx_uuid.
+        # Verify variable-length rename command written to rx_uuid.
         expected_cmd = encode_rename_command(target_name, self.cfg.cmd_rename_device)
-        self.assertEqual(expected_cmd[0], 0x00)
+        self.assertEqual(expected_cmd[0], self.cfg.cmd_rename_device)
         self.assertEqual(expected_cmd[1], expected_len)
         client.write_gatt_char.assert_awaited_once_with(
             self.cfg.rx_uuid, expected_cmd, response=False
@@ -204,14 +207,14 @@ class TestLayer2MockBleWorker(unittest.TestCase):
         self.assertNotIn("OtherDevice", discovered_names)
 
     def test_rename_case_b_nack_keeps_connection(self) -> None:
-        """Case B: NACK 0xA1 -> emit rename_error and do NOT disconnect client."""
+        """Case B: NACK -> emit rename_error and do NOT disconnect client."""
         client = self._make_mock_client()
         self.worker.client = client
         target_name = "Holter-Chest1"
 
         async def _on_write(uuid: str, data: bytes, response: bool = False) -> None:
             if uuid == self.cfg.rx_uuid and client._notify_cb is not None:
-                nack_frame = encode_command(CMD_NACK, len(target_name))
+                nack_frame = encode_command(self.cfg.cmd_nack, len(target_name))
                 client._notify_cb(0, bytearray(nack_frame))
 
         client.write_gatt_char = AsyncMock(side_effect=_on_write)
@@ -307,10 +310,10 @@ class TestLayer2MockBleWorker(unittest.TestCase):
         self.assertEqual(
             decoded_acks,
             [
-                (True, CMD_ACK, 1),
-                (True, CMD_ACK, 1),
-                (True, CMD_ACK, 2),
-                (True, CMD_ACK, 3),
+                (True, self.cfg.cmd_ack, 1),
+                (True, self.cfg.cmd_ack, 1),
+                (True, self.cfg.cmd_ack, 2),
+                (True, self.cfg.cmd_ack, 3),
             ],
         )
 

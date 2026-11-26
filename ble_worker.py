@@ -13,8 +13,6 @@ from PyQt5.QtCore import QObject, pyqtSignal
 
 from config import BleConfig
 from protocol import (
-    CMD_ACK,
-    CMD_NACK,
     DEVICE_NAME_MAX_LEN,
     DEVICE_NAME_PREFIX,
     MIN_ATT_MTU,
@@ -179,13 +177,13 @@ class BleWorker:
                 self.bridge.rename_error.emit("Rename failed: invalid response frame or CRC mismatch.")
                 return
 
-            if cmd_type == CMD_NACK:
+            if cmd_type == self.cfg.cmd_nack:
                 self.bridge.rename_error.emit(
                     f"Device rejected rename to {clean_name} (NACK, arg={arg})."
                 )
                 return
 
-            if cmd_type != CMD_ACK or arg != expected_len:
+            if cmd_type != self.cfg.cmd_ack or arg != expected_len:
                 self.bridge.rename_error.emit(
                     f"Unexpected rename response (type=0x{cmd_type:02X}, arg={arg}, expected={expected_len})."
                 )
@@ -278,7 +276,7 @@ class BleWorker:
                 if not ok:
                     await self.client.write_gatt_char(
                         self.cfg.rx_uuid,
-                        encode_command(CMD_NACK, seq),
+                        encode_command(self.cfg.cmd_nack, seq),
                         response=False,
                     )
                     continue
@@ -288,7 +286,7 @@ class BleWorker:
                     writer.write_chunk(seq, payload)
                     await self.client.write_gatt_char(
                         self.cfg.rx_uuid,
-                        encode_command(CMD_ACK, seq),
+                        encode_command(self.cfg.cmd_ack, seq),
                         response=False,
                     )
                     # Throttle UI progress signals to ~6-7 Hz for smooth rendering.
@@ -306,7 +304,7 @@ class BleWorker:
                     if not self.keep_flash:
                         await self.client.write_gatt_char(
                             self.cfg.rx_uuid,
-                            encode_command(CMD_ACK, seq),
+                            encode_command(self.cfg.cmd_ack, seq),
                             response=False,
                         )
                     self.bridge.download_done.emit(str(target_path), total_bytes)

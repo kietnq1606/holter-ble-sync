@@ -156,9 +156,9 @@ class BleDownloaderWindow(QMainWindow):
 
         root.addWidget(conn_card)
 
-        # 3. Device Identity (Rename - 0x00) Card
+        # 3. Device Identity (Rename) Card
         rename_card, rename_layout = _make_card(central)
-        rename_title = QLabel("DEVICE IDENTITY (RENAME — CMD 0x00)")
+        rename_title = QLabel("DEVICE IDENTITY (RENAME)")
         rename_title.setProperty("role", "cardTitle")
         rename_layout.addWidget(rename_title)
 
@@ -205,9 +205,9 @@ class BleDownloaderWindow(QMainWindow):
 
         root.addWidget(rename_card)
 
-        # 4. Flash Data Download (0xAA) Card
+        # 4. Flash Data Download Card
         dl_card, dl_layout = _make_card(central)
-        dl_title = QLabel("FLASH DATA DOWNLOAD (CMD 0xAA)")
+        dl_title = QLabel("FLASH DATA DOWNLOAD")
         dl_title.setProperty("role", "cardTitle")
         dl_layout.addWidget(dl_title)
 
@@ -519,7 +519,7 @@ class BleDownloaderWindow(QMainWindow):
 
         self._set_rename_input_invalid(False)
         self._set_ui_state("renaming")
-        self._set_rename_status(f"Sending CMD 0x00 for {new_name} — awaiting ACK (0xA0)...", "warning")
+        self._set_rename_status(f"Sending rename request for {new_name} — awaiting device confirmation...", "warning")
         self.worker.submit(self.worker.rename_device(new_name))
 
     def _on_browse(self) -> None:
@@ -641,7 +641,7 @@ class BleDownloaderWindow(QMainWindow):
         self.connected_mtu = 0
         self._set_ui_state("scanning")
         self._set_rename_status(
-            f"ACK (0xA0) received! Device renamed to {new_name} — auto-rescanning...",
+            f"Confirmed! Device renamed to {new_name} — auto-rescanning...",
             "success",
         )
         self.status_lbl.setText(f"Status: Renamed to {new_name}. Refreshing device list...")

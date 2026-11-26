@@ -12,6 +12,9 @@ REQUIRED_KEYS = (
     "BT_UUID_NUS_TX_VAL",
     "BT_UUID_NUS_RX_VAL",
     "CMD_READ_STORAGE",
+    "CMD_RENAME_DEVICE",
+    "CMD_ACK",
+    "CMD_NACK",
 )
 
 
@@ -21,7 +24,20 @@ class BleConfig:
     tx_uuid: str
     rx_uuid: str
     cmd_read_storage: int
-    cmd_rename_device: int = 0x00
+    cmd_rename_device: int
+    cmd_ack: int
+    cmd_nack: int
+
+
+def _parse_opcode(key: str, raw_val: str) -> int:
+    """Parse a single-byte opcode (hex or decimal) from .env."""
+    try:
+        val = int(raw_val, 0)
+    except ValueError as exc:
+        raise RuntimeError(f"Invalid {key} value: {raw_val}") from exc
+    if not (0 <= val <= 0xFF):
+        raise RuntimeError(f"{key} must be a single byte (0..255), got {val}")
+    return val
 
 
 def _parse_env_file(path: Path) -> Dict[str, str]:
@@ -59,25 +75,10 @@ def load_config(env_path: Path | None = None) -> BleConfig:
             f"{hint}: {', '.join(missing)}. Create .env and define the required BLE UUIDs."
         )
 
-    # Base 0 allows both hex (0xAA) and decimal (170) command values in .env.
-    try:
-        cmd_read = int(resolved["CMD_READ_STORAGE"], 0)
-    except ValueError as exc:
-        raise RuntimeError(f"Invalid CMD_READ_STORAGE value: {resolved['CMD_READ_STORAGE']}") from exc
-    if not (0 <= cmd_read <= 0xFF):
-        raise RuntimeError(f"CMD_READ_STORAGE must be a single byte (0x00..0xFF), got {cmd_read}")
-
-    # Optional rename opcode; default 0x00 keeps existing .env files compatible.
-    raw_rename = os.environ.get("CMD_RENAME_DEVICE") or file_vals.get("CMD_RENAME_DEVICE", "")
-    if raw_rename:
-        try:
-            cmd_rename = int(raw_rename, 0)
-        except ValueError as exc:
-            raise RuntimeError(f"Invalid CMD_RENAME_DEVICE value: {raw_rename}") from exc
-        if not (0 <= cmd_rename <= 0xFF):
-            raise RuntimeError(f"CMD_RENAME_DEVICE must be a single byte (0x00..0xFF), got {cmd_rename}")
-    else:
-        cmd_rename = 0x00
+    cmd_read = _parse_opcode("CMD_READ_STORAGE", resolved["CMD_READ_STORAGE"])
+    cmd_rename = _parse_opcode("CMD_RENAME_DEVICE", resolved["CMD_RENAME_DEVICE"])
+    cmd_ack = _parse_opcode("CMD_ACK", resolved["CMD_ACK"])
+    cmd_nack = _parse_opcode("CMD_NACK", resolved["CMD_NACK"])
 
     return BleConfig(
         service_uuid=resolved["BT_UUID_NUS_VAL"],
@@ -85,4 +86,6 @@ def load_config(env_path: Path | None = None) -> BleConfig:
         rx_uuid=resolved["BT_UUID_NUS_RX_VAL"],
         cmd_read_storage=cmd_read,
         cmd_rename_device=cmd_rename,
+        cmd_ack=cmd_ack,
+        cmd_nack=cmd_nack,
     )
