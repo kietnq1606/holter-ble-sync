@@ -1,0 +1,7 @@
+.env
+__pycache__/
+.agent/
+AGENTS.md
+DESIGN_REPORT.md
+
+
